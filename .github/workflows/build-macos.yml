@@ -1,0 +1,115 @@
+name: Build macOS PKG (AU + VST3)
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  PLUGIN_NAME: GrecoBass
+  # Optional signing: add these repository secrets to get a signed + notarized installer.
+  # Without them the .pkg is built unsigned (ad-hoc signed bundles; right-click > Open on first run).
+  HAS_SIGNING: ${{ secrets.APPLE_DEVID_APP_P12 != '' && secrets.APPLE_DEVID_INSTALLER_P12 != '' }}
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache JUCE download
+        uses: actions/cache@v4
+        with:
+          path: build/_deps
+          key: juce-${{ hashFiles('CMakeLists.txt') }}
+
+      - name: Configure (universal arm64 + x86_64, macOS 11+)
+        run: >
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+          -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+
+      - name: Build AU + VST3
+        run: cmake --build build --config Release --parallel 4 --target GrecoBass_AU GrecoBass_VST3
+
+      - name: Locate bundles
+        id: bundles
+        run: |
+          AU=$(find build -name "${PLUGIN_NAME}.component" -maxdepth 6 | head -1)
+          VST3=$(find build -name "${PLUGIN_NAME}.vst3" -maxdepth 6 | head -1)
+          echo "au=$AU" >> "$GITHUB_OUTPUT"; echo "vst3=$VST3" >> "$GITHUB_OUTPUT"
+          lipo -archs "$VST3/Contents/MacOS/${PLUGIN_NAME}"
+
+      - name: Import signing certificates (optional)
+        if: env.HAS_SIGNING == 'true'
+        env:
+          APP_P12: ${{ secrets.APPLE_DEVID_APP_P12 }}
+          INST_P12: ${{ secrets.APPLE_DEVID_INSTALLER_P12 }}
+          P12_PASSWORD: ${{ secrets.APPLE_P12_PASSWORD }}
+        run: |
+          KC=$RUNNER_TEMP/build.keychain-db; KCPW=$(uuidgen)
+          security create-keychain -p "$KCPW" "$KC"; security set-keychain-settings -lut 21600 "$KC"
+          security unlock-keychain -p "$KCPW" "$KC"
+          echo "$APP_P12"  | base64 --decode > $RUNNER_TEMP/app.p12
+          echo "$INST_P12" | base64 --decode > $RUNNER_TEMP/inst.p12
+          security import $RUNNER_TEMP/app.p12  -P "$P12_PASSWORD" -A -t cert -f pkcs12 -k "$KC"
+          security import $RUNNER_TEMP/inst.p12 -P "$P12_PASSWORD" -A -t cert -f pkcs12 -k "$KC"
+          security set-key-partition-list -S apple-tool:,apple: -k "$KCPW" "$KC"
+          security list-keychain -d user -s "$KC" login.keychain
+
+      - name: Code-sign bundles
+        env:
+          AU: ${{ steps.bundles.outputs.au }}
+          VST3: ${{ steps.bundles.outputs.vst3 }}
+          IDENT: ${{ secrets.APPLE_DEVID_APP_IDENTITY }}
+        run: |
+          if [ "$HAS_SIGNING" = "true" ]; then
+            for b in "$AU" "$VST3"; do codesign --force --deep --options runtime --timestamp --sign "$IDENT" "$b"; done
+          else
+            # arm64 binaries must carry at least an ad-hoc signature to load in hosts
+            for b in "$AU" "$VST3"; do codesign --force --deep --sign - "$b"; done
+          fi
+
+      - name: Build installer PKG
+        env:
+          AU: ${{ steps.bundles.outputs.au }}
+          VST3: ${{ steps.bundles.outputs.vst3 }}
+        run: |
+          VERSION=$(grep -m1 -oE 'VERSION [0-9]+\.[0-9]+\.[0-9]+' CMakeLists.txt | cut -d' ' -f2)
+          mkdir -p dist pkgroot/au/Library/Audio/Plug-Ins/Components pkgroot/vst3/Library/Audio/Plug-Ins/VST3
+          cp -R "$AU"   pkgroot/au/Library/Audio/Plug-Ins/Components/
+          cp -R "$VST3" pkgroot/vst3/Library/Audio/Plug-Ins/VST3/
+          pkgbuild --root pkgroot/au   --identifier com.grecoplugin.grecobass.au   --version "$VERSION" --install-location / dist/GrecoBass-AU.pkg
+          pkgbuild --root pkgroot/vst3 --identifier com.grecoplugin.grecobass.vst3 --version "$VERSION" --install-location / dist/GrecoBass-VST3.pkg
+          sed "s/@VERSION@/$VERSION/g" Installer/distribution.xml > dist/distribution.xml
+          cp LICENSE dist/license.txt
+          productbuild --distribution dist/distribution.xml --resources dist --package-path dist "GrecoBass-$VERSION-macOS-unsigned.pkg"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - name: Sign + notarize PKG (optional)
+        if: env.HAS_SIGNING == 'true'
+        env:
+          INSTALLER_IDENT: ${{ secrets.APPLE_DEVID_INSTALLER_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+        run: |
+          productsign --sign "$INSTALLER_IDENT" "GrecoBass-$VERSION-macOS-unsigned.pkg" "GrecoBass-$VERSION-macOS.pkg"
+          xcrun notarytool submit "GrecoBass-$VERSION-macOS.pkg" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --wait
+          xcrun stapler staple "GrecoBass-$VERSION-macOS.pkg"
+          rm "GrecoBass-$VERSION-macOS-unsigned.pkg"
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: GrecoBass-macOS-pkg
+          path: GrecoBass-*.pkg
+
+      - name: Publish release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: GrecoBass-*.pkg
+          generate_release_notes: true

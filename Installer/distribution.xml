@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<installer-gui-script minSpecVersion="2">
+    <title>GrecoBass @VERSION@</title>
+    <organization>com.grecoplugin</organization>
+    <license file="license.txt"/>
+    <options customize="allow" require-scripts="false" hostArchitectures="arm64,x86_64"/>
+    <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
+    <choices-outline>
+        <line choice="au"/>
+        <line choice="vst3"/>
+    </choices-outline>
+    <choice id="au" title="Audio Unit (AU)" description="Installs GrecoBass.component in /Library/Audio/Plug-Ins/Components (Logic, GarageBand, Ableton, ...)">
+        <pkg-ref id="com.grecoplugin.grecobass.au"/>
+    </choice>
+    <choice id="vst3" title="VST3" description="Installs GrecoBass.vst3 in /Library/Audio/Plug-Ins/VST3 (Ableton, FL Studio, Reaper, Bitwig, Cubase, ...)">
+        <pkg-ref id="com.grecoplugin.grecobass.vst3"/>
+    </choice>
+    <pkg-ref id="com.grecoplugin.grecobass.au">GrecoBass-AU.pkg</pkg-ref>
+    <pkg-ref id="com.grecoplugin.grecobass.vst3">GrecoBass-VST3.pkg</pkg-ref>
+</installer-gui-script>

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<GrecoPreset formatVersion="1" plugin="GrecoBass" name="808 Glide Trap" category="808" author="GrecoPlugin">
+  <Param id="mode" value="1"/>
+  <Param id="o1_wave" value="0"/>
+  <Param id="o1_level" value="0.9"/>
+  <Param id="o1_uni" value="0"/>
+  <Param id="o2_level" value="0"/>
+  <Param id="penv_amt" value="14"/>
+  <Param id="penv_decay" value="35"/>
+  <Param id="a_att" value="0.5"/>
+  <Param id="a_dec" value="1500"/>
+  <Param id="a_sus" value="0"/>
+  <Param id="a_rel" value="140"/>
+  <Param id="vel_amp" value="0.5"/>
+  <Param id="f_type" value="0"/>
+  <Param id="f_cut" value="9000"/>
+  <Param id="f_res" value="0.05"/>
+  <Param id="click_level" value="0.3"/>
+  <Param id="click_tone" value="2500"/>
+  <Param id="click_decay" value="4"/>
+  <Param id="d_xover" value="100"/>
+  <Param id="c_on" value="0"/>
+  <Param id="eq_on" value="1"/>
+  <Param id="eq_lc" value="24"/>
+  <Param id="lim_on" value="1"/>
+  <Param id="master_db" value="-3"/>
+  <Param id="glide" value="110"/>
+  <Param id="glide_mode" value="1"/>
+  <Param id="da_on" value="1"/>
+  <Param id="da_type" value="0"/>
+  <Param id="da_drive" value="0.4"/>
+  <Param id="da_shape" value="0.4"/>
+  <Param id="da_mix" value="0.6"/>
+</GrecoPreset>
